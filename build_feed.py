@@ -16,6 +16,15 @@ def inside(x,y,q):
     return c
 T={'Landscaping':'Landscaping','Tree service':'Tree service','Painting':'Painting','Fencing':'Fencing','HVAC':'HVAC','Roofing':'Roofing','Electrical':'Electrical','Plumbing':'Plumbing','General':'General building','Janitorial':'Janitorial','Cleaning':'Janitorial','Synthetic turf':'Synthetic turf'}
 today=time.strftime('%Y-%m-%d');J=[];R={};used=set()
+def spread(o,b):
+    # a job that covers several counties gets a light in each. g is the real job number, and the price stays on the first light only.
+    for i,a in enumerate(b.get('also') or []):
+        x,y=xy(a['lng'],a['lat']);k=next((n for n,q in enumerate(cs) if any(inside(x,y,z) for z in q['r'])),None)
+        if k is None:continue
+        n=20000+(o['n']%1000)*20+i
+        while n in used:n+=1
+        used.add(n);J.append({**{z:v for z,v in o.items() if z not in('p','yr')},'n':n,'g':o['n'],'c':a['city'],'x':round(x,1),'y':round(y,1),'k':k,'a':round(a['lat'],2),'o':round(a['lng'],2)})
+
 for l in open(src):
     i=l.find('{')
     try:d=json.loads(l[i:])
@@ -42,7 +51,7 @@ for l in open(src):
     if lic:o['l']=lic[:4]
     if wd:o['w']=wd
     if b.get('sbOnly') or re.search(r'only (?:state-)?certified small|certified small businesses only|small and micro businesses only|open only to|Small Business and Micro Business contractors',json.dumps([b.get('note'),c.get('issues')])):o['s']=1
-    J.append(o)
+    J.append(o);spread(o,b)
 # map jobs: open public work outside our trades or size, seen on the agency's own page by the sweep
 for l in (open(maps) if maps else []):
     i=l.find('{')
@@ -56,7 +65,9 @@ for l in (open(maps) if maps else []):
     used.add(n);R[n]='mapjobs/'+d['id'];o={'n':n,'t':T.get(b.get('trade'),re.sub(r'[^A-Za-z /-]','',str(b.get('trade')or'General building'))[:24]),'c':re.split(r'[(,/]',str(b.get('city')))[0].strip(),'d':b['due'],'x':round(x,1),'y':round(y,1),'k':k,'a':round(b['lat'],2),'o':round(b['lng'],2)}
     m=re.search(r'\$\s?([\d,]{5,})',str(b.get('value')or''))
     if m:o['p']=int(m[1].replace(',',''))
-    J.append(o)
+    o['q']=1
+    if b.get('sbOnly'):o['s']=1
+    J.append(o);spread(o,b)
 J.sort(key=lambda o:o['d'])
 f=os.path.join(HERE,'jobs.json');old=len(json.load(open(f))['jobs']) if os.path.exists(f) else 0
 if len(J)<max(20,old*.6):sys.exit('STOP: only %d jobs, there were %d. Input looks incomplete, jobs.json not changed.'%(len(J),old))
